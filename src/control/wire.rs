@@ -32,18 +32,42 @@ pub(super) struct ApplyInput {
     pub(super) plugin_command_approvals: Vec<PluginApproval>,
 }
 
+/// The body a page sends to apply configuration: the same JSON object the
+/// retired `PUT /api/runtime/config` route took, so the editor keeps one shape
+/// for its writes.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct ApplyRequestBody {
+    expected_revision: u64,
+    config: Value,
+    #[serde(default)]
+    plugin_command_approvals: Vec<PluginApproval>,
+}
+
+impl ApplyRequestBody {
+    pub(super) fn into_parts(self) -> (u64, ApplyInput) {
+        (
+            self.expected_revision,
+            ApplyInput {
+                config: self.config,
+                plugin_command_approvals: self.plugin_command_approvals,
+            },
+        )
+    }
+}
+
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct PluginApproval {
-    plugin: String,
-    command: String,
-    invocation: Option<PluginArguments>,
+    pub(super) plugin: String,
+    pub(super) command: String,
+    pub(super) invocation: Option<PluginArguments>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct PluginArguments {
-    args: Vec<String>,
+    pub(super) args: Vec<String>,
 }
 
 fn envelope() -> proto::OwnerControlEnvelope {

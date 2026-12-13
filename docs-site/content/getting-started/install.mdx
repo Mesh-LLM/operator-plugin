@@ -5,7 +5,7 @@ description: Install a release archive or package a local Operator build.
 
 # Install into Mesh
 
-Operator adds management pages to the Mesh console. Use a Mesh build with the Operator loopback management resources.
+Operator adds management pages to the Mesh console. Use a Mesh build that advertises the `runtime_control.v1` host capability.
 
 ```sh
 mesh-llm plugins install --archive ./operator-aarch64-apple-darwin.tar.gz --name operator

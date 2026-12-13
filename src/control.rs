@@ -1,12 +1,15 @@
 //! Operator's versioned remote management protocol.
 
+mod host;
 mod lifecycle_cache;
 mod listener;
 mod mesh;
+pub(crate) mod pages;
 mod wire;
 
 use anyhow::{Context, Result, bail, ensure};
 use clap::{Args, Subcommand};
+pub(crate) use host::HostControl;
 use iroh::{Endpoint, EndpointAddr, SecretKey, endpoint::Connection};
 use mesh_llm_identity::{
     OwnerKeypair, SignedNodeOwnership, TrustPolicy, TrustStore, load_keystore,
@@ -31,7 +34,7 @@ const CERTIFICATE_LIFETIME_MS: u64 = 300_000;
 #[derive(Debug, Args)]
 pub(crate) struct ListenerArgs {
     /// Bind an Operator endpoint. Omit to load only the dashboard.
-    #[arg(long, requires_all = ["admin_identity", "owner_key", "host_token_file"])]
+    #[arg(long, requires_all = ["admin_identity", "owner_key"])]
     admin_bind: Option<SocketAddr>,
     /// Path to the dedicated Operator endpoint key.
     #[arg(long, requires = "admin_bind")]
@@ -42,12 +45,6 @@ pub(crate) struct ListenerArgs {
     /// Optional trusted-owner revocation store.
     #[arg(long, requires = "admin_bind")]
     trust_store: Option<PathBuf>,
-    /// Path to the local Mesh management bearer credential.
-    #[arg(long, requires = "admin_bind")]
-    host_token_file: Option<PathBuf>,
-    /// Local Mesh management HTTP port.
-    #[arg(long, default_value_t = 3131)]
-    mesh_port: u16,
 }
 
 #[derive(Debug, Subcommand)]
@@ -274,6 +271,7 @@ async fn watch_remote(
 
 pub(crate) async fn with_listener(
     args: ListenerArgs,
+    host: HostControl,
     plugin: impl std::future::Future<Output = Result<()>>,
 ) -> Result<()> {
     let Some(address) = args.admin_bind else {
@@ -283,10 +281,7 @@ pub(crate) async fn with_listener(
     let owner = load_owner(&args.owner_key.context("missing --owner-key")?)?;
     let trust = trust_store_path(args.trust_store)?;
     load_trust_store(&trust)?;
-    let host = mesh::LocalMesh::new(
-        args.mesh_port,
-        args.host_token_file.context("missing --host-token-file")?,
-    )?;
+    let host = mesh::LocalMesh::new(host);
     let endpoint = bind_endpoint(identity, address, true).await?;
     let result = tokio::select! {
         result = plugin => result,

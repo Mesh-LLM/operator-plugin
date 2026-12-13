@@ -4,9 +4,11 @@ mod control;
 
 use anyhow::{Context, Result};
 use clap::Parser;
+use control::HostControl;
 use mesh_llm_plugin::{
-    Plugin, PluginMetadata, PluginRuntime, SimplePlugin, package_manifest_json, plugin,
-    plugin_server_info, web_ui, web_ui_bundle, web_ui_page,
+    Plugin, PluginContext, PluginMetadata, PluginRuntime, SimplePlugin, capability,
+    host_capabilities, http, package_manifest_json, plugin, plugin_server_info, web_ui,
+    web_ui_bundle, web_ui_page,
 };
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -23,7 +25,7 @@ pub struct Args {
     command: Option<control::Command>,
 }
 
-fn operator_plugin() -> SimplePlugin {
+fn operator_plugin(host: HostControl) -> SimplePlugin {
     plugin! {
         metadata: PluginMetadata::new(
             "operator",
@@ -36,6 +38,10 @@ fn operator_plugin() -> SimplePlugin {
                 None::<String>,
             ),
         ),
+        // Remote administration is one privileged host capability: without it
+        // this plugin has nothing to do, so a host that cannot serve it must
+        // refuse the plugin at startup rather than answer its first click.
+        provides: [capability(host_capabilities::RUNTIME_CONTROL)],
         web_ui: [web_ui()
             .bundle(web_ui_bundle("main", "bundle"))
             .page(
@@ -48,6 +54,27 @@ fn operator_plugin() -> SimplePlugin {
                     .bundle_id("main"),
             ),
         ],
+        // The pages read and write configuration through this plugin instead of
+        // a Mesh administration route: `/api/plugins/*` is already restricted
+        // to the local user, so no credential is needed for a local console.
+        http: [
+            http::get("/config")
+                .description("Read the node configuration snapshot and its revision")
+                .handle(|_args, context| control::pages::read_config(context)),
+            http::put("/config")
+                .description("Apply a configuration at the revision the caller read")
+                .handle(|args, context| control::pages::apply_config(args, context)),
+        ],
+        on_initialized: {
+            let host = host.clone();
+            move |context: &mut PluginContext<'_>| {
+                let host = host.clone();
+                Box::pin(async move {
+                    host.attach(context);
+                    Ok(())
+                })
+            }
+        },
     }
 }
 
@@ -55,14 +82,15 @@ pub async fn run(args: Args) -> Result<()> {
     if let Some(command) = args.command {
         return command.run().await;
     }
-    let plugin = operator_plugin();
+    let host = HostControl::default();
+    let plugin = operator_plugin(host.clone());
     if args.print_package_manifest {
         let manifest = plugin.manifest().context("Operator plugin manifest")?;
         println!("{}", package_manifest_json(&manifest)?);
         return Ok(());
     }
 
-    control::with_listener(args.listener, PluginRuntime::run(plugin)).await
+    control::with_listener(args.listener, host, PluginRuntime::run(plugin)).await
 }
 
 #[cfg(test)]
@@ -71,7 +99,7 @@ mod tests {
 
     #[test]
     fn dashboard_manifest_points_to_shipped_entrypoint() {
-        let manifest = operator_plugin().manifest().unwrap();
+        let manifest = operator_plugin(HostControl::default()).manifest().unwrap();
         let web_ui = manifest.web_ui.unwrap();
         let [bundle] = web_ui.bundles.as_slice() else {
             panic!("expected one UI bundle");
@@ -93,5 +121,36 @@ mod tests {
                     .is_file()
             );
         }
+    }
+
+    #[test]
+    fn the_manifest_declares_the_capability_and_the_page_routes() {
+        let manifest = operator_plugin(HostControl::default()).manifest().unwrap();
+        assert!(
+            manifest
+                .capabilities
+                .iter()
+                .any(|capability| capability == host_capabilities::RUNTIME_CONTROL),
+            "a host that cannot serve runtime_control.v1 must refuse this plugin"
+        );
+        let routes = manifest
+            .http_bindings
+            .iter()
+            .map(|binding| {
+                (
+                    mesh_llm_plugin::proto::HttpMethod::try_from(binding.method)
+                        .unwrap()
+                        .as_str_name(),
+                    binding.path.as_str(),
+                )
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(
+            routes,
+            [
+                ("HTTP_METHOD_GET", "/config"),
+                ("HTTP_METHOD_PUT", "/config")
+            ]
+        );
     }
 }

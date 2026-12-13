@@ -1,6 +1,7 @@
 use super::{
     CONNECTION_TIMEOUT, HANDSHAKE_TIMEOUT, REQUEST_READ_TIMEOUT, RESPONSE_WRITE_TIMEOUT,
     authenticate, certificate,
+    host::HostRuntime,
     lifecycle_cache::{OwnerLifecycleResponseCache, OwnerLifecycleResponseReservation},
     mesh::LocalMesh,
     wire::{self, Request, proto},
@@ -33,19 +34,19 @@ impl Trust {
     }
 }
 
-struct Listener {
+struct Listener<H: HostRuntime> {
     id: EndpointId,
     owner: OwnerKeypair,
     trust: Trust,
-    host: LocalMesh,
+    host: LocalMesh<H>,
     lifecycle: OwnerLifecycleResponseCache,
 }
 
-pub(super) async fn serve(
+pub(super) async fn serve<H: HostRuntime>(
     endpoint: Endpoint,
     owner: OwnerKeypair,
     trust: Trust,
-    host: LocalMesh,
+    host: LocalMesh<H>,
 ) -> Result<()> {
     let permits = Arc::new(Semaphore::new(32));
     let listener = Arc::new(Listener {
@@ -77,7 +78,7 @@ pub(super) async fn serve(
     }
 }
 
-impl Listener {
+impl<H: HostRuntime> Listener<H> {
     async fn handle(&self, incoming: Incoming) -> Result<()> {
         let connection = tokio::time::timeout(CONNECTION_TIMEOUT, async {
             Ok::<_, anyhow::Error>(incoming.accept()?.await?)
@@ -142,7 +143,7 @@ impl Listener {
         let unavailable = wire::encode_error(
             Some(id),
             proto::OwnerControlErrorCode::ControlUnavailable,
-            "local Mesh management service unavailable",
+            "the local MeshLLM host did not answer the runtime control request",
             None,
         );
         let reservation = matches!(request, Request::ModelIntent { .. }).then(|| {

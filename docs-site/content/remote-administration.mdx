@@ -27,9 +27,13 @@ args = [
   "--admin-bind", "0.0.0.0:7447",
   "--admin-identity", "/path/to/operator-server.key",
   "--owner-key", "/path/to/owner-key.json",
-  "--host-token-file", "/path/to/owner-control-token-v2",
 ]
 ```
+
+The listener takes no local credential. Runtime requests travel over the
+`runtime_control.v1` channel Mesh grants the plugin at initialization, so the
+Mesh HTTP port exposes no administration surface. The installed Mesh build must
+advertise that capability; Operator refuses to start without it.
 
 From the client, generate a separate endpoint identity and use the target's token.
 
@@ -47,14 +51,11 @@ Use `get-config --follow` for revision updates. To save a configuration, pass th
 
 ## Troubleshooting
 
-If the connection times out, check that the target is running the listener and that its UDP port is reachable from the client. Use an Operator endpoint token from the plugin's own identity. The Mesh owner key must be usable through the system keychain or an encrypted keystore unlocked with `OPERATOR_OWNER_PASSPHRASE`.
-
-For local authorization errors, confirm that Mesh created the token file beside the configured owner keystore and that Operator can read it.
+If the connection times out, check that the target is running the listener and that its UDP port is reachable from the client. Use an Operator endpoint token from the plugin's own identity. The Mesh owner key must be usable through the system keychain or an encrypted keystore unlocked with `OPERATOR_OWNER_PASSPHRASE`. If the plugin exits at startup with an unsupported-capability error, the installed Mesh build does not advertise `runtime_control.v1`.
 
 | Option or command | Behavior |
 | --- | --- |
 | `--admin-bind` | Optional listener bind address. Omitting it keeps the listener disabled. |
-| `--mesh-port` | Local management port. Defaults to `3131`. |
 | `--trust-store` | Optional owner revocation store. Defaults to the Mesh identity trust store. |
 | `scan-inventory` | Requests a model inventory scan at the target. |
 | `model` | Submits load, ensure, unload, or drain intents. |

@@ -1,17 +1,39 @@
 use super::*;
+use crate::control::host::{HostFuture, HostRuntime};
+use mesh_llm_plugin::proto;
 use serde_json::json;
-use tokio::{
-    io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
-    net::TcpListener,
-};
+use std::sync::{Arc, Mutex};
+
+/// A host that answers `runtime_control.v1` from a script. The wire path under
+/// test is Operator's, so the host is a stand-in: it records what Operator
+/// asked for and answers with the snapshot the real host would.
+#[derive(Clone, Default)]
+struct FakeHost {
+    requests: Arc<Mutex<Vec<proto::RuntimeControlRequest>>>,
+}
+
+impl FakeHost {
+    fn requests(&self) -> Vec<proto::RuntimeControlRequest> {
+        self.requests.lock().unwrap().clone()
+    }
+}
+
+impl HostRuntime for FakeHost {
+    fn request(&self, request: proto::RuntimeControlRequest) -> HostFuture<'_> {
+        self.requests.lock().unwrap().push(request);
+        Box::pin(async move {
+            Ok(proto::RuntimeControlResponse {
+                status: 200,
+                body_json: r#"{"revision":3,"config_hash":"0000000000000000000000000000000000000000000000000000000000000000","config":{"version":1}}"#
+                    .into(),
+            })
+        })
+    }
+}
 
 #[tokio::test]
 async fn same_owner_carries_configuration_over_operator_quic() -> Result<()> {
-    let directory = tempfile::tempdir()?;
-    let token = directory.path().join("local-token");
-    std::fs::write(&token, "test-local-token")?;
-    let http = TcpListener::bind("127.0.0.1:0").await?;
-    let host = mesh::LocalMesh::new(http.local_addr()?.port(), token)?;
+    let host = FakeHost::default();
     let server = bind_endpoint(new_key()?, ([127, 0, 0, 1], 0).into(), true).await?;
     let client = bind_endpoint(new_key()?, ([127, 0, 0, 1], 0).into(), false).await?;
     let target = EndpointAddr::new(server.id()).with_ip_addr(server.bound_sockets()[0]);
@@ -21,7 +43,7 @@ async fn same_owner_carries_configuration_over_operator_quic() -> Result<()> {
         server.clone(),
         owner.clone(),
         listener::Trust::Fixed(trust.clone()),
-        host,
+        mesh::LocalMesh::new(host.clone()),
     ));
 
     let wrong_owner = OwnerKeypair::generate();
@@ -37,51 +59,27 @@ async fn same_owner_carries_configuration_over_operator_quic() -> Result<()> {
         .is_err()
     );
     assert!(
-        tokio::time::timeout(Duration::from_millis(40), http.accept())
-            .await
-            .is_err()
+        host.requests().is_empty(),
+        "an unauthenticated caller must not reach the host"
     );
-
-    let mesh = tokio::spawn(async move {
-        let (stream, _) = http.accept().await?;
-        let mut stream = BufReader::new(stream);
-        let mut line = String::new();
-        stream.read_line(&mut line).await?;
-        assert!(line.starts_with("GET /api/runtime/config "));
-        let mut authorized = false;
-        loop {
-            line.clear();
-            stream.read_line(&mut line).await?;
-            if line.trim().is_empty() {
-                break;
-            }
-            authorized |= line.split_once(':').is_some_and(|(name, value)| {
-                name.eq_ignore_ascii_case("authorization")
-                    && value.trim() == "Bearer test-local-token"
-            });
-        }
-        assert!(
-            authorized,
-            "Operator must authenticate with the local Mesh credential"
-        );
-        let body = r#"{"revision":3,"config_hash":"0000000000000000000000000000000000000000000000000000000000000000","config":{"version":1}}"#;
-        let response = format!(
-            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-            body.len()
-        );
-        stream.get_mut().write_all(response.as_bytes()).await?;
-        Ok::<_, anyhow::Error>(())
-    });
 
     let reply = call_remote(&client, target, &owner, &trust, &Request::GetConfig).await;
     server.close().await;
     client.close().await;
     listener.await??;
-    mesh.await??;
     let reply = reply?;
     assert_eq!(reply.status, 200);
     assert_eq!(reply.body["revision"], 3);
     assert_eq!(reply.body["config"], json!({"version":1}));
+
+    // The host answers only the plugin RPC lane: reading configuration is one
+    // `read_config` operation, not a local HTTP request.
+    let requests = host.requests();
+    assert_eq!(requests.len(), 1);
+    assert!(matches!(
+        requests[0].operation,
+        Some(proto::runtime_control_request::Operation::ReadConfig(_))
+    ));
     Ok(())
 }
 

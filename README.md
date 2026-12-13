@@ -60,16 +60,19 @@ args = [
   "--admin-bind", "0.0.0.0:7447",
   "--admin-identity", "/path/to/operator-server.key",
   "--owner-key", "/path/to/owner-key.json",
-  "--host-token-file", "/path/to/owner-control-token-v2",
-  "--mesh-port", "3131",
 ]
 ```
 
-Mesh creates `owner-control-token-v2` beside its configured owner keystore.
-Operator reads it locally for runtime requests. Use a keychain-backed owner
-keystore or provide `OPERATOR_OWNER_PASSPHRASE` through the launch environment
-for an encrypted keystore. The Mesh host must support the loopback configuration,
-inventory, and model-intent resources from the Operator cutover.
+The listener needs no local credential: every runtime request reaches the node
+through the plugin's `runtime_control.v1` channel, which Mesh grants to the
+plugin process at initialization. Nothing listens on the Mesh HTTP port for
+administration. Use a keychain-backed owner keystore or provide
+`OPERATOR_OWNER_PASSPHRASE` through the launch environment for an encrypted
+keystore.
+
+The installed Mesh build must advertise the `runtime_control.v1` host
+capability. Operator refuses to start against a host that does not, so an older
+Mesh build cannot silently half-work.
 
 ```sh
 mesh-operator get-config --endpoint "$OPERATOR_ENDPOINT" \
