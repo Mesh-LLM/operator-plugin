@@ -62,6 +62,10 @@ pub(super) async fn serve<H: HostRuntime>(
             incoming = endpoint.accept() => {
                 let Some(incoming) = incoming else { return Ok(()); };
                 let Ok(permit) = permits.clone().try_acquire_owned() else {
+                    tracing::info!(
+                        target: "operator::listener",
+                        "Operator listener refused a connection: at the concurrent-request limit"
+                    );
                     incoming.refuse();
                     continue;
                 };
@@ -80,12 +84,26 @@ pub(super) async fn serve<H: HostRuntime>(
 
 impl<H: HostRuntime> Listener<H> {
     async fn handle(&self, incoming: Incoming) -> Result<()> {
+        match self.handle_inner(incoming).await {
+            Ok(()) => Ok(()),
+            Err(error) => {
+                tracing::info!(
+                    target: "operator::listener",
+                    %error,
+                    "Operator listener connection ended without a served request"
+                );
+                Err(error)
+            }
+        }
+    }
+
+    async fn handle_inner(&self, incoming: Incoming) -> Result<()> {
         let connection = tokio::time::timeout(CONNECTION_TIMEOUT, async {
             Ok::<_, anyhow::Error>(incoming.accept()?.await?)
         })
         .await
         .context("Operator connection timed out")??;
-        let (mut send, mut recv) = tokio::time::timeout(HANDSHAKE_TIMEOUT, async {
+        let handshake = tokio::time::timeout(HANDSHAKE_TIMEOUT, async {
             let (mut send, mut recv) = connection.accept_bi().await?;
             let trust = self.trust.load().await?;
             authenticate(&connection, &mut recv, &self.owner, &trust).await?;
@@ -97,8 +115,28 @@ impl<H: HostRuntime> Listener<H> {
             .await?;
             Ok::<_, anyhow::Error>((send, recv))
         })
-        .await
-        .context("Operator authentication timed out")??;
+        .await;
+        let handshake = match handshake {
+            Ok(inner) => inner.context("Operator authentication failed"),
+            Err(_) => Err(anyhow::anyhow!("Operator authentication timed out")),
+        };
+        let (mut send, mut recv) = match handshake {
+            Ok(pair) => pair,
+            Err(error) => {
+                tracing::info!(
+                    target: "operator::listener",
+                    remote = %connection.remote_id(),
+                    %error,
+                    "Operator listener rejected a connection before authentication completed"
+                );
+                return Err(error);
+            }
+        };
+        tracing::info!(
+            target: "operator::listener",
+            remote = %connection.remote_id(),
+            "Operator listener accepted an authenticated connection"
+        );
         let frame = tokio::time::timeout(
             REQUEST_READ_TIMEOUT,
             wire::read(&mut recv, wire::MAX_MESSAGE),
@@ -119,6 +157,12 @@ impl<H: HostRuntime> Listener<H> {
                 finish(&mut send, &response).await
             }
             Err(error) => {
+                tracing::info!(
+                    target: "operator::listener",
+                    remote = %remote,
+                    %error,
+                    "Operator listener rejected a request"
+                );
                 let code = if error.is::<wire::TargetNodeMismatch>() {
                     proto::OwnerControlErrorCode::TargetNodeMismatch
                 } else {
@@ -176,7 +220,15 @@ impl<H: HostRuntime> Listener<H> {
 
     async fn reply(&self, id: u64, request: Request) -> Result<proto::OwnerControlEnvelope> {
         let responder = wire::Responder::for_request(&request)?;
+        let operation = request_label(&request);
         let mut reply = self.host.run(request).await?;
+        tracing::info!(
+            target: "operator::listener",
+            request_id = id,
+            operation,
+            status = reply.status,
+            "Operator served a host operation"
+        );
         if matches!(responder, wire::Responder::Inventory) && (200..300).contains(&reply.status) {
             reply.body["snapshot"] = self.host.snapshot().await?;
         }
@@ -218,6 +270,17 @@ impl<H: HostRuntime> Listener<H> {
                 }
             }
         }
+    }
+}
+
+/// A stable name for the operation a connection asked for, for the listener log.
+fn request_label(request: &Request) -> &'static str {
+    match request {
+        Request::GetConfig | Request::Watch { .. } => "read_config",
+        Request::ApplyConfig { .. } => "apply_config",
+        Request::ScanInventory => "scan_inventory",
+        Request::ModelIntent { .. } => "model_intent",
+        Request::KvCache { .. } => "kv_cache",
     }
 }
 
