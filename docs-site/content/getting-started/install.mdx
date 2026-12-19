@@ -1,0 +1,39 @@
+---
+title: Install into Mesh
+description: Install a release archive or package a local Operator build.
+---
+
+# Install into Mesh
+
+Operator adds management pages to the Mesh console. Use a Mesh build that advertises the `runtime_control.v1` host capability.
+
+```sh
+mesh-llm plugins install --archive ./operator-aarch64-apple-darwin.tar.gz --name operator
+```
+
+Use the archive for your operating system and architecture. Install or enable Operator under **Configuration → Plugins**. The dashboard can be promoted to a primary tab in the console.
+
+## Package a local build
+
+On Linux or macOS:
+
+```sh
+just build
+mkdir -p target/package/operator
+cp target/debug/mesh-operator target/package/operator/operator
+cp plugin.toml README.md target/package/operator/
+cp -R bundle target/package/operator/
+target/debug/mesh-operator --print-package-manifest > target/package/operator/plugin-manifest.json
+tar -czf target/operator-local.tar.gz -C target/package operator
+mesh-llm plugins install --archive target/operator-local.tar.gz --name operator
+```
+
+On Windows, use `operator.exe` in the same directory structure and a ZIP archive.
+
+## How Mesh loads it
+
+Mesh launches the command declared in `plugin.toml`. Operator announces its web UI pages through the standard plugin runtime. The archive carries their scripts and generated manifest alongside the executable.
+
+If a page reports a missing asset, check the archive for `bundle/dashboard.js`, `bundle/configuration.js`, and `plugin-manifest.json`. If the configuration editor cannot load, check the running Mesh version and the local management credential.
+
+The GitHub repository is `operator-plugin`. Use `operator` as the plugin ID and install name. The source binary and CLI are named `mesh-operator`. [Plugin manifest](https://github.com/Mesh-LLM/operator-plugin/blob/main/plugin.toml)

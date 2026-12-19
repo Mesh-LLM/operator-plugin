@@ -1,0 +1,36 @@
+---
+title: Operator
+description: The MeshLLM dashboard, configuration editor, and remote administration plugin.
+---
+
+# Operator
+
+Operator is an optional MeshLLM plugin for inspecting nodes, managing configuration, and operating nodes that belong to the same Mesh owner.
+
+## Try the dashboard
+
+Install a release archive with a Mesh build that supports Operator:
+
+```sh
+mesh-llm plugins install --archive ./operator-aarch64-apple-darwin.tar.gz --name operator
+```
+
+Open **Operator** in the Mesh console. On another platform, use the archive for your target. See the [installation guide](/getting-started/install/) for a source build and local packaging.
+
+## How it works
+
+Operator registers its dashboard and JSON configuration editor with the Mesh plugin host. The dashboard reads the local node status, peer list, and model inventory. The editor uses the local Mesh management credential to stage or apply a revision-checked change.
+
+The optional remote listener serves the owner-control Protobuf messages over QUIC. It authenticates callers and invokes the local Mesh runtime API. A dashboard installation can run with the remote listener disabled.
+
+## If a page is missing
+
+Check the plugin status in **Configuration → Plugins**. The installed archive must include the browser bundle and its generated manifest. The configuration page requires access to the local management token.
+
+## Learn more
+
+- [Build and test](/getting-started/)
+- [Install Operator](/getting-started/install/)
+- [Configure remote administration](/remote-administration/)
+- [Read the plugin anatomy](/anatomy/)
+- [Review release packaging](/releasing/)

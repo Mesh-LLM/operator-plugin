@@ -1,0 +1,35 @@
+---
+title: Build and test
+description: Compile Operator, check its Protobuf client and listener, and build the documentation.
+---
+
+# Build and test
+
+Build Operator locally to try its dashboard or work on the management protocol.
+
+```sh
+git clone https://github.com/Mesh-LLM/operator-plugin.git
+cd operator-plugin
+just build
+just check
+```
+
+A stable Rust toolchain, Git, and Just are required. Cargo builds the Protobuf types with the vendored compiler. The executable is `target/debug/mesh-operator` on Unix and `target/debug/mesh-operator.exe` on Windows.
+
+## Build this site
+
+```sh
+cd docs-site
+npm ci
+npm run build
+```
+
+The site requires Node.js 22.23 or newer. Next.js exports HTML to `out/`, and Pagefind indexes the pages into `out/_pagefind/`. Use `npm run dev` during editing.
+
+## Troubleshooting
+
+Run `cargo --version` and `node --version` to check the active toolchains. If Cargo cannot fetch a dependency, check that Git can reach the pinned MeshLLM repository and rerun the locked build.
+
+## Reference
+
+`just check` runs formatting, Clippy with warnings denied, and the Rust tests. The hosted CI repeats these checks and builds on Linux, macOS, and Windows. [CI workflow](https://github.com/Mesh-LLM/operator-plugin/blob/main/.github/workflows/ci.yml)

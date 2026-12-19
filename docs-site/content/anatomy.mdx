@@ -1,0 +1,32 @@
+---
+title: Plugin anatomy
+description: How Operator integrates with the Mesh plugin host and its independent owner-control protocol.
+---
+
+# Plugin anatomy
+
+Operator is a Rust executable with a host-projected web UI and an optional QUIC listener. This separation lets a Mesh node serve inference with Operator installed only on the nodes that need administration.
+
+```sh
+cargo run --locked -- --print-package-manifest
+```
+
+The generated manifest lists the dashboard and configuration pages. Mesh uses that metadata to find the scripts packaged under `bundle/`.
+
+## The runtime boundary
+
+The plugin registers its pages with the SDK's `plugin!` macro. A separate, opt-in listener runs alongside the plugin runtime. Operator owns the original owner-control Protobuf messages, including the handshake, command envelope, request and response types, and field numbers. Its client and listener use these messages in four-byte, big-endian length-prefixed frames.
+
+QUIC pins the target endpoint key. Each side presents an owner attestation bound to its QUIC endpoint. The listener checks the requester's claimed ID and explicit target before calling the node-local API. Mesh validates and persists its configuration and controls its models and caches. Operator reads its local host credential only when calling that API.
+
+If a request fails during authentication, verify the endpoint token, owner identity, and revocation store. If it fails after authentication, check the local Mesh port and token path.
+
+| Path | Responsibility |
+| --- | --- |
+| `plugin.toml` | Installed ID and executable |
+| `src/lib.rs` | SDK registration and web UI manifest |
+| `proto/owner_control.proto` | Owner-control wire messages |
+| `src/control/` | Listener, client, validation, and Mesh adapter |
+| `bundle/` | Dashboard and configuration pages |
+
+[Owner-control schema](https://github.com/Mesh-LLM/operator-plugin/blob/main/proto/owner_control.proto)

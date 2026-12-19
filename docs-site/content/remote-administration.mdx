@@ -1,0 +1,64 @@
+---
+title: Remote administration
+description: Configure Operator's listener and administer an explicit same-owner endpoint.
+---
+
+# Remote administration
+
+Enable Operator's QUIC listener to read or apply configuration, scan inventory, or manage models and the disk KV cache of another node owned by the same Mesh identity.
+
+## Configure a target
+
+Generate a dedicated identity on each machine. Run the `endpoint` command with the target's server identity and reachable address.
+
+```sh
+mesh-operator keygen ./operator-server.key
+mesh-operator endpoint ./operator-server.key 192.0.2.10:7447
+```
+
+Configure the installed plugin on the target:
+
+```toml
+[[plugin]]
+name = "operator"
+enabled = true
+web_ui_enabled = true
+args = [
+  "--admin-bind", "0.0.0.0:7447",
+  "--admin-identity", "/path/to/operator-server.key",
+  "--owner-key", "/path/to/owner-key.json",
+]
+```
+
+The listener takes no local credential. Runtime requests travel over the
+`runtime_control.v1` channel Mesh grants the plugin at initialization, so the
+Mesh HTTP port exposes no administration surface. The installed Mesh build must
+advertise that capability; Operator refuses to start without it.
+
+From the client, generate a separate endpoint identity and use the target's token.
+
+```sh
+mesh-operator keygen ./operator-client.key
+mesh-operator get-config --endpoint "$OPERATOR_ENDPOINT" \
+  --identity ./operator-client.key --owner-key ./owner-key.json
+```
+
+## Authentication and writes
+
+Operator negotiates `mesh-operator/1` and exchanges owner-control Protobuf attestations. The endpoint token pins one QUIC key. Both sides verify endpoint-bound signatures, expiry, revocation, and a matching owner. The listener keeps a bounded cache of lifecycle replies keyed by requester and request ID.
+
+Use `get-config --follow` for revision updates. To save a configuration, pass the current revision to `apply-config --expected-revision` and supply a JSON file with a top-level `config` object. Updating a configured executable requires approval of its exact command and arguments. Reload configuration after a revision conflict.
+
+## Troubleshooting
+
+If the connection times out, check that the target is running the listener and that its UDP port is reachable from the client. Use an Operator endpoint token from the plugin's own identity. The Mesh owner key must be usable through the system keychain or an encrypted keystore unlocked with `OPERATOR_OWNER_PASSPHRASE`. If the plugin exits at startup with an unsupported-capability error, the installed Mesh build does not advertise `runtime_control.v1`.
+
+| Option or command | Behavior |
+| --- | --- |
+| `--admin-bind` | Optional listener bind address. Omitting it keeps the listener disabled. |
+| `--trust-store` | Optional owner revocation store. Defaults to the Mesh identity trust store. |
+| `scan-inventory` | Requests a model inventory scan at the target. |
+| `model` | Submits load, ensure, unload, or drain intents. |
+| `kv-cache` | Reports cache status. Prune and clear require `--yes`. |
+
+Run `mesh-operator <command> --help` for exact arguments. [Wire schema](https://github.com/Mesh-LLM/operator-plugin/blob/main/proto/owner_control.proto)

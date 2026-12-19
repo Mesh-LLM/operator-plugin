@@ -77,7 +77,7 @@ function renderOverview(content, status, models, tokens) {
   })
   for (const [label, value] of [
     ['Local node', status.node_state],
-    ['Connected peers', status.peers.length],
+    ['Connected peers', status.peers.filter(peer => peer.connected).length],
     ['Mesh models', models.length],
   ]) {
     const card = document.createElement('div')
@@ -105,5 +105,15 @@ function renderOverview(content, status, models, tokens) {
     item.textContent = `${model.display_name || model.name} · ${model.status}`
     modelList.append(item)
   }
-  content.replaceChildren(summary, modelHeading, modelList)
+  const peerHeading = document.createElement('h3')
+  peerHeading.textContent = 'Peers'
+  const peerList = document.createElement(status.peers.length ? 'ul' : 'p')
+  if (status.peers.length === 0) peerList.textContent = 'No peers are visible from this node.'
+  for (const peer of status.peers) {
+    const item = document.createElement('li')
+    const connection = peer.connected ? 'Connected' : 'Discovered'
+    item.textContent = [peer.hostname || peer.id, peer.role, connection, peer.state].join(' · ')
+    peerList.append(item)
+  }
+  content.replaceChildren(summary, peerHeading, peerList, modelHeading, modelList)
 }
