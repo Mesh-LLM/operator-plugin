@@ -1,0 +1,31 @@
+---
+title: Releasing
+description: How Operator builds and packages tagged releases across the template's five platform targets.
+---
+
+# Releasing
+
+Operator uses the example plugin's CI and tagged release workflows. It produces installable archives for Linux, macOS, and Windows.
+
+```sh
+just check
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+Run these commands when publishing a release from the intended commit. Match the tag to the version in `Cargo.toml` and `plugin.toml`. An authorized maintainer can also dispatch the release workflow for an existing tag.
+
+## What the workflow publishes
+
+CI runs formatting, Clippy, tests, and builds for Linux x86-64 and ARM64, macOS ARM64, and Windows x86-64 and ARM64. For releases, the same runners build a native binary, generate its package manifest, and bundle the UI scripts. GitHub Releases receives stable filenames and versioned copies.
+
+```text
+operator-<target>.tar.gz
+operator-<version>-<target>.tar.gz
+operator-<target>.zip
+operator-<version>-<target>.zip
+```
+
+If installation fails, inspect the archive for the executable declared in `plugin.toml`, the generated `plugin-manifest.json`, and the `bundle/` directory. If a release is missing an architecture, check that target's build job before rerunning publication.
+
+[Release workflow](https://github.com/Mesh-LLM/operator-plugin/blob/main/.github/workflows/release.yml)

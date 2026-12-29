@@ -1,0 +1,42 @@
+---
+title: Plugin anatomy
+description: How Operator integrates with the Mesh plugin host and its independent owner-control protocol.
+---
+
+# Plugin anatomy
+
+Operator is a Rust executable with a host-projected web UI and an optional QUIC listener. This separation lets a Mesh node serve inference with Operator installed only on the nodes that need administration.
+
+```sh
+cargo run --locked -- --print-package-manifest
+```
+
+The generated manifest lists the dashboard and configuration pages. Mesh uses that metadata to find the scripts packaged under `bundle/`.
+
+## The runtime boundary
+
+The plugin registers its pages with the SDK's `plugin!` macro. A separate, opt-in listener runs alongside the plugin runtime. Operator owns the original owner-control Protobuf messages, including the handshake, command envelope, request and response types, and field numbers. Its client and listener use these messages in four-byte, big-endian length-prefixed frames.
+
+QUIC pins the target endpoint key. Each side presents an owner attestation bound to its QUIC endpoint. The listener checks the requester's claimed ID and explicit target before dispatch. A single uncached operation normally makes one `runtime_control.v1` call through the initialized plugin context. A configuration watch (`get-config --follow`) reads the host every two seconds and reports revision changes. A repeated model intent with the same requester and request ID can reuse a pending or cached result without another host call.
+
+Mesh validates and persists its configuration and controls its models and caches. Local console pages use Operator’s local HTTP bindings and the same plugin context.
+
+If a request fails during authentication, verify the endpoint token, owner identity, and revocation store. If it fails after authentication, check the Mesh version, capability grant, plugin initialization and host logs for a failed runtime request.
+
+| Path | Responsibility |
+| --- | --- |
+| `plugin.toml` | Installed ID and executable |
+| `src/lib.rs` | SDK registration and web UI manifest |
+| `proto/owner_control.proto` | Owner-control wire messages |
+| `src/control/` | Listener, client, validation, and Mesh adapter |
+| `bundle/` | Dashboard and configuration pages |
+
+[Owner-control schema](https://github.com/Mesh-LLM/operator-plugin/blob/main/proto/owner_control.proto)
+
+## Options and defaults
+
+See [Remote administration](/remote-administration) for listener and client examples.
+The listener defaults to disabled. Enabling it requires an explicit bind address,
+server identity and owner key. The trust store defaults to the Mesh identity store.
+Run `mesh-operator --help` and `mesh-operator <command> --help` on the installed
+version for supported flags and their defaults.
