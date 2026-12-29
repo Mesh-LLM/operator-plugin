@@ -22,9 +22,104 @@ function row(...items) {
 }
 
 function mountConfiguration({ element, host }) {
+  const heading = node('h2', 'Node configuration')
+  const help = node(
+    'p',
+    'Choose owner-control-token-v2 from the directory containing your Mesh owner keystore. ' +
+      'The editor locks when you leave this page.',
+  )
+  const picker = node('input')
+  picker.type = 'file'
+  picker.setAttribute('aria-label', 'Owner token file')
+  const message = node('p')
+  message.setAttribute('role', 'status')
+  const lockButton = button('Lock configuration', host.appearance.tokens)
+  const editor = node('div')
+  let session
+
+  function close() {
+    session?.abort()
+    session = undefined
+    picker.value = ''
+    picker.disabled = false
+    editor.replaceChildren()
+  }
+  function lock(reason = '') {
+    close()
+    message.textContent = reason
+    element.replaceChildren(heading, help, picker, message)
+  }
+
+  picker.onchange = async () => {
+    if (session) return
+    const file = picker.files[0]
+    picker.value = ''
+    if (!file) return
+    if (file.name !== 'owner-control-token-v2' || file.size > 128) {
+      lock('Choose owner-control-token-v2. Keep your owner keystore private.')
+      return
+    }
+    const attempt = new AbortController()
+    session = attempt
+    picker.disabled = true
+    message.textContent = 'Checking owner access…'
+    try {
+      let token = (await file.text()).trim()
+      if (attempt.signal.aborted) return
+      if (!/^[a-f0-9]{64}$/i.test(token)) {
+        lock('The file does not contain a Mesh owner token.')
+        return
+      }
+      attempt.signal.addEventListener('abort', () => {
+        token = ''
+      }, { once: true })
+
+      async function call(path, method, body) {
+        attempt.signal.throwIfAborted()
+        const response = await host.network.fetchPlugin('http/' + path, {
+          method,
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+          body: body === undefined ? undefined : JSON.stringify(body),
+          signal: attempt.signal,
+          cache: 'no-store',
+          credentials: 'omit',
+          mode: 'same-origin',
+          redirect: 'error',
+        })
+        if (response.status === 401 || response.status === 403) {
+          if (!attempt.signal.aborted) lock('Access denied. Choose the token for this Mesh node.')
+          throw new Error('Owner access required.')
+        }
+        if (!response.ok) throw new Error('Operator request failed (HTTP ' + response.status + ').')
+        return response.json()
+      }
+
+      const current = await call('config', 'GET')
+      if (attempt.signal.aborted) return
+      element.replaceChildren(heading, lockButton, editor)
+      mountEditor(editor, host, call, attempt.signal, current)
+    } catch {
+      if (!attempt.signal.aborted) lock('Could not unlock configuration. Check the file and Mesh connection.')
+    }
+  }
+  lockButton.onclick = () => {
+    lock()
+    picker.focus()
+  }
+  const onPageHide = () => lock()
+  window.addEventListener('pagehide', onPageHide)
+  lock()
+  return {
+    unmount() {
+      window.removeEventListener('pagehide', onPageHide)
+      close()
+      element.replaceChildren()
+    },
+  }
+}
+
+function mountEditor(element, host, call, signal, initial) {
   const { tokens } = host.appearance
-  const request = new AbortController()
-  const { signal } = request
   const status = node('p')
   status.setAttribute('role', 'status')
   const panel = node('fieldset')
@@ -48,14 +143,6 @@ function mountConfiguration({ element, host }) {
     const control = button(label, tokens)
     control.onclick = task
     return control
-  }
-  function call(path, method, body) {
-    return host.network.json('http/' + path, {
-      method,
-      headers: { 'Content-Type': 'application/json' },
-      body: body === undefined ? undefined : JSON.stringify(body),
-      signal,
-    })
   }
   async function run(task) {
     if (panel.disabled) return
@@ -154,11 +241,11 @@ function mountConfiguration({ element, host }) {
     }),
   )
 
-  function load() {
+  function load(firstSnapshot) {
     return run(async () => {
       status.textContent = 'Reading node configuration…'
       const [current, metadata, availability] = await Promise.all([
-        call('config', 'GET'),
+        firstSnapshot ?? call('config', 'GET'),
         fetch('/api/runtime/config-schema', { signal }).then((response) => {
           if (!response.ok) throw new Error('Cannot load settings schema. Check the Mesh version.')
           return response.json()
@@ -393,14 +480,8 @@ function mountConfiguration({ element, host }) {
     update()
   }
   panel.append(row(section, search, undo, redo, review, save, reload), status, preview, fields)
-  element.replaceChildren(node('h2', 'Node configuration'), panel)
-  load()
-  return {
-    unmount() {
-      request.abort()
-      element.replaceChildren()
-    },
-  }
+  element.replaceChildren(panel)
+  load(initial)
 }
 
 function fieldStyle(tokens) {

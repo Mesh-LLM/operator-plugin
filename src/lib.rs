@@ -26,7 +26,7 @@ pub struct Args {
 }
 
 fn operator_plugin(host: HostControl) -> SimplePlugin {
-    plugin! {
+    let plugin = plugin! {
         metadata: PluginMetadata::new(
             "operator",
             VERSION,
@@ -54,9 +54,6 @@ fn operator_plugin(host: HostControl) -> SimplePlugin {
                     .bundle_id("main"),
             ),
         ],
-        // The pages read and write configuration through this plugin instead of
-        // a Mesh administration route: `/api/plugins/*` is already restricted
-        // to the local user, so no credential is needed for a local console.
         http: [
             http::get("/config")
                 .description("Read the node configuration snapshot and its revision")
@@ -81,7 +78,15 @@ fn operator_plugin(host: HostControl) -> SimplePlugin {
                 })
             }
         },
+    };
+
+    // The HTTP DSL creates LOCAL bindings. Protect every route before the
+    // SDK negotiates owner_http_bindings.v1 or publishes the manifest.
+    let mut manifest = plugin.manifest().expect("Operator declares a manifest");
+    for binding in &mut manifest.http_bindings {
+        binding.access = mesh_llm_plugin::proto::HttpBindingAccess::Owner as i32;
     }
+    plugin.with_manifest(manifest)
 }
 
 pub async fn run(args: Args) -> Result<()> {
@@ -139,6 +144,18 @@ mod tests {
                 .any(|capability| capability == host_capabilities::RUNTIME_CONTROL),
             "a host that cannot serve runtime_control.v1 must refuse this plugin"
         );
+        assert!(
+            manifest.operations.is_empty(),
+            "HTTP handlers must stay private to owner-checked bindings"
+        );
+        for binding in &manifest.http_bindings {
+            assert_eq!(
+                binding.access,
+                mesh_llm_plugin::proto::HttpBindingAccess::Owner as i32,
+                "{}",
+                binding.path
+            );
+        }
         let routes = manifest
             .http_bindings
             .iter()

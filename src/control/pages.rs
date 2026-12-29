@@ -1,14 +1,6 @@
-//! The requests the Operator pages make.
-//!
-//! A page is served by the Mesh console under `/api/plugins/*`, which the
-//! listener already restricts to the local user, so a page reaches the node's
-//! privileged operations through this plugin rather than a credential its
-//! operator has to paste in. Remote owners never come through here: they
-//! authenticate at the Operator listener.
-//!
-//! The configuration routes are declared as `LOCAL` HTTP bindings in the plugin manifest and
-//! answer with the host's own JSON, so a page sees exactly what the retired
-//! `/api/runtime/config` route returned.
+//! Mesh checks the local owner credential on every Operator HTTP binding
+//! before dispatching to these handlers. Remote clients authenticate separately
+//! at the QUIC listener. Neither path passes a browser token to the plugin.
 
 use super::mesh;
 use super::wire::{ApplyRequestBody, Request};

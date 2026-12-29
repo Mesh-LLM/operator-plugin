@@ -1,4 +1,4 @@
 name = "operator"
-version = "0.1.0"
+version = "0.1.1"
 description = "Operator console for MeshLLM"
 command = "operator"

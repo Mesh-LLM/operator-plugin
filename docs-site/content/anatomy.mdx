@@ -19,7 +19,7 @@ The plugin registers its pages with the SDK's `plugin!` macro. A separate, opt-i
 
 QUIC pins the target endpoint key. Each side presents an owner attestation bound to its QUIC endpoint. The listener checks the requester's claimed ID and explicit target before dispatch. A single uncached operation normally makes one `runtime_control.v1` call through the initialized plugin context. A configuration watch (`get-config --follow`) reads the host every two seconds and reports revision changes. A repeated model intent with the same requester and request ID can reuse a pending or cached result without another host call.
 
-Mesh validates and persists its configuration and controls its models and caches. Local console pages use Operator’s local HTTP bindings and the same plugin context.
+Mesh validates and persists its configuration and controls its models and caches. The dashboard reads local Mesh status. Operator marks all four HTTP bindings as `OWNER`. Mesh checks the bearer token before dispatching configuration reads, writes, TOML previews or model requests. These handlers are absent from the general tools list. The SDK refuses startup if the host cannot enforce `owner_http_bindings.v1`.
 
 If a request fails during authentication, verify the endpoint token, owner identity, and revocation store. If it fails after authentication, check the Mesh version, capability grant, plugin initialization and host logs for a failed runtime request.
 
