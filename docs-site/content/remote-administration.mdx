@@ -30,6 +30,12 @@ args = [
 ]
 ```
 
+On Windows, write the paths in single quotes, such as
+`'C:\Users\me\operator-server.key'`: TOML reads a backslash in double quotes as
+an escape. Windows Firewall also asks about `operator.exe` the first time the
+listener starts. Until it is allowed, callers on other machines get
+`Operator connection timed out`.
+
 The QUIC listener authenticates the remote owner separately from the local
 console token. Operator uses the initialized plugin connection to send
 requests to Mesh. Operator 0.1.1 requires both `runtime_control.v1` and

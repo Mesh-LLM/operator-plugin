@@ -306,3 +306,24 @@ async fn follow_renews_skips_duplicates_and_honors_revocation() -> Result<()> {
     assert_eq!(host.0.load(Ordering::SeqCst), 3);
     Ok(())
 }
+
+#[test]
+fn config_files_saved_by_powershell_are_read() {
+    let json = r#"{"config":{"version":1,"name":"é"}}"#;
+    let utf16 = |mark: [u8; 2], bytes: fn(u16) -> [u8; 2]| -> Vec<u8> {
+        mark.into_iter()
+            .chain(json.encode_utf16().flat_map(bytes))
+            .collect()
+    };
+    let with_mark = [b"\xef\xbb\xbf", json.as_bytes()].concat();
+    for file in [
+        json.as_bytes().to_vec(),
+        with_mark,
+        utf16([0xff, 0xfe], u16::to_le_bytes),
+        utf16([0xfe, 0xff], u16::to_be_bytes),
+    ] {
+        assert_eq!(super::decode_text(&file).unwrap(), json);
+    }
+    assert!(super::decode_text(b"\xff\xfe{").is_err());
+    assert!(super::decode_text(b"\xe9").is_err());
+}

@@ -218,7 +218,8 @@ impl Command {
                 expected_revision,
                 config,
             } => {
-                let input: wire::ApplyInput = serde_json::from_slice(&std::fs::read(config)?)?;
+                let input: wire::ApplyInput =
+                    serde_json::from_str(&decode_text(&std::fs::read(config)?)?)?;
                 target
                     .call(Request::ApplyConfig {
                         expected_revision,
@@ -249,6 +250,24 @@ impl Command {
             reply.status
         );
         Ok(())
+    }
+}
+
+/// Windows PowerShell saves `get-config > config.json` as UTF-16, and
+/// `-Encoding utf8` starts the file with a byte order mark.
+fn decode_text(bytes: &[u8]) -> Result<String> {
+    let utf16 = |rest: &[u8], unit: fn([u8; 2]) -> u16| {
+        let (pairs, odd) = rest.as_chunks::<2>();
+        ensure!(odd.is_empty(), "truncated UTF-16 file");
+        let units: Vec<u16> = pairs.iter().copied().map(unit).collect();
+        String::from_utf16(&units).context("invalid UTF-16 file")
+    };
+    match bytes {
+        [0xff, 0xfe, rest @ ..] => utf16(rest, u16::from_le_bytes),
+        [0xfe, 0xff, rest @ ..] => utf16(rest, u16::from_be_bytes),
+        [0xef, 0xbb, 0xbf, rest @ ..] | rest => {
+            String::from_utf8(rest.to_vec()).context("the file is not UTF-8")
+        }
     }
 }
 
