@@ -2234,7 +2234,7 @@ dependencies = [
 [[package]]
 name = "mesh-llm-identity"
 version = "0.81.0"
-source = "git+https://github.com/Mesh-LLM/mesh-llm?rev=8e5717e666f0efa3f8dea8f4ee57b21a2dff5cbb#8e5717e666f0efa3f8dea8f4ee57b21a2dff5cbb"
+source = "git+https://github.com/Mesh-LLM/mesh-llm?rev=7b1feb5e0197830954103f26cbf64977e34ae7bf#7b1feb5e0197830954103f26cbf64977e34ae7bf"
 dependencies = [
  "apple-native-keyring-store",
  "argon2",
@@ -2257,7 +2257,7 @@ dependencies = [
 [[package]]
 name = "mesh-llm-plugin"
 version = "0.81.0"
-source = "git+https://github.com/Mesh-LLM/mesh-llm?rev=8e5717e666f0efa3f8dea8f4ee57b21a2dff5cbb#8e5717e666f0efa3f8dea8f4ee57b21a2dff5cbb"
+source = "git+https://github.com/Mesh-LLM/mesh-llm?rev=7b1feb5e0197830954103f26cbf64977e34ae7bf#7b1feb5e0197830954103f26cbf64977e34ae7bf"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -2277,7 +2277,7 @@ dependencies = [
 [[package]]
 name = "mesh-llm-plugin-config"
 version = "0.81.0"
-source = "git+https://github.com/Mesh-LLM/mesh-llm?rev=8e5717e666f0efa3f8dea8f4ee57b21a2dff5cbb#8e5717e666f0efa3f8dea8f4ee57b21a2dff5cbb"
+source = "git+https://github.com/Mesh-LLM/mesh-llm?rev=7b1feb5e0197830954103f26cbf64977e34ae7bf#7b1feb5e0197830954103f26cbf64977e34ae7bf"
 dependencies = [
  "serde",
  "toml",
@@ -2285,7 +2285,7 @@ dependencies = [
 
 [[package]]
 name = "mesh-operator"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "clap",

@@ -19,13 +19,13 @@ Open **Operator** in the Mesh console. On another platform, use the archive for 
 
 ## How it works
 
-Operator registers its dashboard and schema-driven configuration editor with the Mesh plugin host. The dashboard reads the local node status, peer list, and model inventory. The editor uses Operator’s local plugin route to stage or apply a revision-checked change.
+Operator registers its dashboard and schema-driven configuration editor with the Mesh plugin host. The dashboard reads the local node status, peer list, and model inventory. To unlock **Node configuration**, choose the local node’s `owner-control-token-v2` file beside its owner keystore. Mesh checks the token before Operator reads or applies configuration, previews TOML or requests a model change.
 
 The optional remote listener serves the owner-control Protobuf messages over QUIC. It authenticates callers and uses the initialized plugin connection. A dashboard installation can run with the remote listener disabled.
 
 ## If a page is missing
 
-Check the plugin status in **Configuration → Plugins**. The installed archive must include the browser bundle and its generated manifest. Check that Mesh initialized Operator with the `runtime_control.v1` capability.
+Check the plugin status in **Configuration → Plugins**. The installed archive must include the browser bundle and its generated manifest. Check that Mesh initialized Operator with both `runtime_control.v1` and `owner_http_bindings.v1`.
 
 ## Learn more
 

@@ -13,7 +13,8 @@ produce the static site and search index.
 
 ## Build and install
 
-Build and validate locally with `just build` and `just check`. Package the
+Build and validate locally with `just build` and `just check`. Run the console
+access tests with `node --test tests/console-access.mjs` on Node 24. Package the
 binary, runtime-generated manifest, and browser bundle for the Mesh installer:
 
 ```sh
@@ -29,6 +30,25 @@ mesh-llm plugins install --archive target/operator-local.tar.gz --name operator
 On Windows, copy the binary as `operator.exe` and create a ZIP archive. Start MeshLLM
 and open **Operator** in the console. You can promote it to a primary tab in
 Configuration → Plugins.
+
+## Unlock the configuration editor
+
+Operator 0.1.1 requires Mesh with `runtime_control.v1` and
+`owner_http_bindings.v1`. Upgrade the host before installing this version.
+The read-only dashboard uses the normal local status and models APIs.
+
+1. Open **Node configuration** in the local Mesh console.
+2. Choose **owner-control-token-v2** beside the running node's owner keystore.
+   Keep the keystore private. Only select the token file in a trusted console.
+3. Review and save your changes. Choose **Lock configuration** before leaving
+   an unattended browser. Locking discards any unsaved draft.
+
+The browser reads the generated token in memory and sends it in the
+Authorization header only to Operator's local configuration, preview and
+model routes. Mesh verifies it before invoking the plugin. Leaving the page,
+reloading or a rejected credential locks the editor. If access is denied,
+select the token for that node. Keep the file private and use the remote
+CLI for administration from another machine.
 
 ## Release
 
@@ -65,16 +85,11 @@ args = [
 ]
 ```
 
-The listener needs no local credential: every runtime request reaches the node
-through the plugin's `runtime_control.v1` channel, which Mesh grants to the
-plugin process at initialization. Nothing listens on the Mesh HTTP port for
-administration. Use a keychain-backed owner keystore or provide
+The QUIC listener authenticates the remote owner independently of the browser
+token. Runtime requests use the initialized plugin's `runtime_control.v1`
+channel. Use a keychain-backed owner keystore or provide
 `OPERATOR_OWNER_PASSPHRASE` through the launch environment for an encrypted
 keystore.
-
-The installed Mesh build must advertise the `runtime_control.v1` host
-capability. Operator refuses to start against a host that does not, so an older
-Mesh build cannot silently half-work.
 
 ```sh
 mesh-operator get-config --endpoint "$OPERATOR_ENDPOINT" \
@@ -90,8 +105,8 @@ endpoint tokens must be replaced with Operator tokens.
 
 ## Upgrade and manage a fleet
 
-Use Mesh [8e5717e666f0efa3f8dea8f4ee57b21a2dff5cbb](https://github.com/Mesh-LLM/mesh-llm/commit/8e5717e666f0efa3f8dea8f4ee57b21a2dff5cbb)
-or a compatible build with node status and inventory snapshots. Mesh 0.80.0
+Use Mesh [7b1feb5e0197830954103f26cbf64977e34ae7bf](https://github.com/Mesh-LLM/mesh-llm/commit/7b1feb5e0197830954103f26cbf64977e34ae7bf)
+or a compatible build with owner-checked bindings, node status and inventory snapshots. Mesh 0.80.0
 lacks this interface. Back up the config and stop the old node. Remove
 `[owner_control]`, install Operator, configure the listener as above and restart.
 Use a new endpoint token for each server. To roll back, stop Mesh and restore

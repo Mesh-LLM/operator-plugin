@@ -5,13 +5,26 @@ description: Install a release archive or package a local Operator build.
 
 # Install into Mesh
 
-Operator adds management pages to the Mesh console. Use a Mesh build that advertises the `runtime_control.v1` host capability.
+Operator adds management pages to the Mesh console. For Operator 0.1.1, upgrade Mesh first. The host must advertise both `runtime_control.v1` and `owner_http_bindings.v1`.
 
 ```sh
 mesh-llm plugins install --archive ./operator-aarch64-apple-darwin.tar.gz --name operator
 ```
 
 Use the archive for your operating system and architecture. Install or enable Operator under **Configuration → Plugins**. The dashboard can be promoted to a primary tab in the console.
+
+## Unlock Node configuration
+
+Open **Node configuration** in your trusted local Mesh console and choose
+`owner-control-token-v2` beside the running node’s owner keystore. Select only
+the generated token file. The keystore contains private key material and must
+stay private. The read-only dashboard needs no token.
+
+Mesh verifies the token on every configuration, TOML preview and model
+request. **Lock configuration** discards the draft and clears the editor.
+Leaving the page or reloading it locks the editor too. If Mesh rejects the
+credential, select the correct node’s token to unlock again. Use the
+[remote CLI](/remote-administration/) from a different machine.
 
 ## Package a local build
 
@@ -34,6 +47,6 @@ On Windows, use `operator.exe` in the same directory structure and a ZIP archive
 
 Mesh launches the command declared in `plugin.toml`. Operator announces its web UI pages through the standard plugin runtime. The archive carries their scripts and generated manifest alongside the executable.
 
-If a page reports a missing asset, check the archive for `bundle/dashboard.js`, `bundle/configuration.js`, and `plugin-manifest.json`. If the configuration editor cannot load, check the running Mesh version and that Mesh granted the initialized plugin the `runtime_control.v1` capability.
+If a page reports a missing asset, check the archive for `bundle/dashboard.js`, `bundle/configuration.js`, and `plugin-manifest.json`. If the configuration editor cannot load, check the running Mesh version and that Mesh granted the initialized plugin both required capabilities.
 
 The GitHub repository is `operator-plugin`. Use `operator` as the plugin ID and install name. The source binary and CLI are named `mesh-operator`. [Plugin manifest](https://github.com/Mesh-LLM/operator-plugin/blob/main/plugin.toml)

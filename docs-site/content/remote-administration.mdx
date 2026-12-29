@@ -30,10 +30,10 @@ args = [
 ]
 ```
 
-The listener takes no local credential. Runtime requests travel over the
-`runtime_control.v1` channel Mesh grants the plugin at initialization, so the
-Mesh HTTP port exposes no administration surface. The installed Mesh build must
-advertise that capability; Operator refuses to start without it.
+The QUIC listener authenticates the remote owner separately from the local
+console token. Operator uses the initialized plugin connection to send
+requests to Mesh. Operator 0.1.1 requires both `runtime_control.v1` and
+`owner_http_bindings.v1` even when you only use the CLI.
 
 From the client, generate a separate endpoint identity and use the target's token.
 
@@ -53,8 +53,8 @@ To save a configuration, pass the current revision to `apply-config --expected-r
 
 ## Upgrade and manage a fleet
 
-Use Mesh [8e5717e666f0efa3f8dea8f4ee57b21a2dff5cbb](https://github.com/Mesh-LLM/mesh-llm/commit/8e5717e666f0efa3f8dea8f4ee57b21a2dff5cbb)
-or a compatible build with node status and inventory snapshots. Mesh 0.80.0
+Use Mesh [7b1feb5e0197830954103f26cbf64977e34ae7bf](https://github.com/Mesh-LLM/mesh-llm/commit/7b1feb5e0197830954103f26cbf64977e34ae7bf)
+or a compatible build with owner-checked bindings, node status and inventory snapshots. Mesh 0.80.0
 lacks this interface. Back up the config and stop the old node. Remove
 `[owner_control]`, install Operator, configure the listener as above and restart.
 Use a new endpoint token for each server. To roll back, stop Mesh and restore
@@ -81,7 +81,7 @@ configuration and revision to determine whether Mesh persisted it.
 
 ## Troubleshooting
 
-If the connection times out, check that the target is running the listener and that its UDP port is reachable from the client. Use an Operator endpoint token from the plugin's own identity. The Mesh owner key must be usable through the system keychain or an encrypted keystore unlocked with `OPERATOR_OWNER_PASSPHRASE`. If the plugin exits at startup with an unsupported-capability error, the installed Mesh build does not advertise `runtime_control.v1`.
+If the connection times out, check that the target is running the listener and that its UDP port is reachable from the client. Use an Operator endpoint token from the plugin's own identity. The Mesh owner key must be usable through the system keychain or an encrypted keystore unlocked with `OPERATOR_OWNER_PASSPHRASE`. If the plugin exits at startup with an unsupported-capability error, the installed Mesh build must advertise both `runtime_control.v1` and `owner_http_bindings.v1`.
 
 ## Options and defaults
 
