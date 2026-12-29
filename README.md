@@ -1,9 +1,11 @@
 # Operator
 
-Operator is an external MeshLLM plugin for managing a mesh. The initial
+Operator is an external MeshLLM plugin for managing a mesh. The
 dashboard shows the local node state, the number of connected peers, and the
-models available across the mesh. Operator also provides a revision-aware JSON
-configuration editor and a remote administration CLI.
+models available across the mesh. Operator also provides a schema-driven
+editor with undo, redo, TOML review and revision checks. Use the model controls
+for immediate lifecycle requests or edit a deployment and save it for startup.
+The CLI can operate on individual nodes or an explicit fleet.
 
 The [documentation site](docs-site/) follows the MeshLLM example plugin's
 Nextra and Pagefind setup. Run `npm ci && npm run build` from `docs-site` to
@@ -85,3 +87,31 @@ Use `scan-inventory`, `model`, and `kv-cache` for runtime operations. Clear and
 prune require `--yes`. Run
 `mesh-operator <command> --help` for arguments. Previous Mesh owner-control
 endpoint tokens must be replaced with Operator tokens.
+
+## Upgrade and manage a fleet
+
+Use Mesh [8e5717e666f0efa3f8dea8f4ee57b21a2dff5cbb](https://github.com/Mesh-LLM/mesh-llm/commit/8e5717e666f0efa3f8dea8f4ee57b21a2dff5cbb)
+or a compatible build with node status and inventory snapshots. Mesh 0.80.0
+lacks this interface. Back up the config and stop the old node. Remove
+`[owner_control]`, install Operator, configure the listener as above and restart.
+Use a new endpoint token for each server. To roll back, stop Mesh and restore
+the previous binary and configuration together.
+
+Run these commands with the client key and the owner key for the target nodes.
+The executable in a release archive is named `operator` (`operator.exe` on Windows).
+Use that path in place of `mesh-operator` when running directly from an archive.
+
+```sh
+mesh-operator fleet --file nodes.toml enroll east --endpoint "$EAST" --identity ./operator-client.key --owner-key ./owner-key.json
+mesh-operator fleet --file nodes.toml enroll west --endpoint "$WEST" --identity ./operator-client.key --owner-key ./owner-key.json
+mesh-operator fleet --file nodes.toml list
+mesh-operator fleet --file nodes.toml status --all --identity ./operator-client.key --owner-key ./owner-key.json
+mesh-operator fleet --file nodes.toml scan-inventory --target east --target west --identity ./operator-client.key --owner-key ./owner-key.json
+```
+
+Enrollment verifies access before storing the endpoint in the local TOML file.
+Protect the file and edit it to remove a node. Use `status --watch` for a fresh
+authenticated sample every two seconds. Fleet commands report each result
+separately. A failed batch can leave successful changes on other nodes.
+Check those results before retrying. If an apply times out, read the current
+configuration and revision to determine whether Mesh persisted it.

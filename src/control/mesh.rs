@@ -52,6 +52,7 @@ pub(super) async fn call(context: &mut PluginContext<'_>, request: Request) -> R
 fn runtime_control(request: &Request) -> Result<proto::RuntimeControlRequest> {
     use proto::runtime_control_request::Operation;
     let operation = match request {
+        Request::NodeStatus => Operation::NodeStatus(proto::ReadNodeStatusRequest {}),
         Request::GetConfig => Operation::ReadConfig(proto::ReadRuntimeConfigRequest {}),
         Request::Watch { .. } => bail!("watch must be dispatched by Operator"),
         Request::ScanInventory => Operation::ScanInventory(proto::ScanModelInventoryRequest {}),

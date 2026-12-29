@@ -121,6 +121,7 @@ impl ValidateControlFrame for proto::OwnerControlRequest {
             self.ensure_model.is_some(),
             self.drain_model.is_some(),
             self.kv_cache.is_some(),
+            self.node_status.is_some(),
         ];
         if commands.into_iter().filter(|present| *present).count() != 1 {
             return Err(ControlFrameError::MissingControlCommand);
@@ -149,6 +150,9 @@ impl ValidateControlFrame for proto::OwnerControlRequest {
         if let Some(request) = &self.drain_model {
             request.validate_frame()?;
         }
+        if let Some(status) = &self.node_status {
+            status.validate_frame()?;
+        }
         if let Some(request) = &self.kv_cache {
             request.validate_frame()?;
         }
@@ -171,6 +175,7 @@ impl ValidateControlFrame for proto::OwnerControlResponse {
             self.ensure_model.is_some(),
             self.drain_model.is_some(),
             self.kv_cache.is_some(),
+            self.node_status.is_some(),
         ];
         if results.into_iter().filter(|present| *present).count() != 1 {
             return Err(ControlFrameError::MissingControlResult);
@@ -198,6 +203,9 @@ impl ValidateControlFrame for proto::OwnerControlResponse {
         }
         if let Some(response) = &self.drain_model {
             response.validate_frame()?;
+        }
+        if let Some(status) = &self.node_status {
+            validate_endpoint_id_length(status.endpoint_id.len())?;
         }
         if let Some(response) = &self.kv_cache {
             response.validate_frame()?;

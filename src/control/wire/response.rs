@@ -13,6 +13,7 @@ pub(in crate::control) enum Responder {
     Config,
     Apply,
     Inventory,
+    NodeStatus,
     Load(proto::OwnerControlModelRef),
     Ensure(proto::OwnerControlModelRef),
     Unload(proto::OwnerControlModelRef),
@@ -24,6 +25,7 @@ impl Responder {
     pub(in crate::control) fn for_request(request: &Request) -> Result<Self> {
         Ok(match request {
             Request::GetConfig => Self::Config,
+            Request::NodeStatus => Self::NodeStatus,
             Request::ApplyConfig { .. } => Self::Apply,
             Request::ScanInventory => Self::Inventory,
             Request::KvCache { .. } => Self::Cache,
@@ -57,7 +59,7 @@ impl Responder {
         {
             return Ok(encode_error(
                 Some(id),
-                error_code(reply.status, matches!(self, Self::Apply)),
+                error_code(reply.status, &self),
                 body["error"]
                     .as_str()
                     .unwrap_or("local Mesh request failed"),
@@ -74,6 +76,12 @@ impl Responder {
             };
         }
         match self {
+            Self::NodeStatus => {
+                response.node_status = Some(proto::OperatorNodeStatus {
+                    endpoint_id: endpoint.as_bytes().to_vec(),
+                    sample_json: serde_json::to_string(&body)?,
+                });
+            }
             Self::Config => {
                 response.get_config = Some(proto::OwnerControlGetConfigResponse {
                     snapshot: Some(snapshot(body, endpoint)?),
@@ -150,6 +158,16 @@ pub(in crate::control) fn decode_reply(
         }};
     }
     match expected {
+        Request::NodeStatus => {
+            let sample = response.node_status.context("missing node status")?;
+            ensure!(
+                sample.endpoint_id == endpoint.as_bytes(),
+                "wrong status endpoint"
+            );
+            let value: Value = serde_json::from_str(&sample.sample_json)?;
+            ensure!(value["node_id"].is_string(), "missing node identity");
+            ok(value)
+        }
         Request::GetConfig => {
             let snapshot = response
                 .get_config
@@ -481,7 +499,7 @@ fn decode_error(error: proto::OwnerControlError, id: u64) -> Result<Reply> {
     );
     let status = match Code::try_from(error.code)? {
         Code::Unauthorized | Code::InvalidHandshake => 401,
-        Code::RevisionConflict => 409,
+        Code::RevisionConflict | Code::CacheInactive => 409,
         Code::ControlUnavailable => 503,
         Code::ControlUnsupported => 501,
         _ => 400,
@@ -492,11 +510,12 @@ fn decode_error(error: proto::OwnerControlError, id: u64) -> Result<Reply> {
     })
 }
 
-fn error_code(status: u16, apply: bool) -> proto::OwnerControlErrorCode {
+fn error_code(status: u16, responder: &Responder) -> proto::OwnerControlErrorCode {
     use proto::OwnerControlErrorCode as Code;
     match status {
         401 | 403 => Code::Unauthorized,
-        409 if apply => Code::RevisionConflict,
+        409 if matches!(responder, Responder::Apply) => Code::RevisionConflict,
+        409 if matches!(responder, Responder::Cache) => Code::CacheInactive,
         501 => Code::ControlUnsupported,
         500..=599 => Code::ControlUnavailable,
         _ => Code::BadRequest,

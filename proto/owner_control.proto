@@ -188,6 +188,7 @@ message OwnerControlRequest {
   OwnerControlEnsureModelRequest ensure_model = 8;
   OwnerControlDrainModelRequest drain_model = 9;
   OwnerControlKvCacheRequest kv_cache = 10;
+  OwnerControlGetConfigRequest node_status = 11;
 }
 
 message OwnerControlResponse {
@@ -201,6 +202,12 @@ message OwnerControlResponse {
   OwnerControlEnsureModelResponse ensure_model = 8;
   OwnerControlDrainModelResponse drain_model = 9;
   OwnerControlKvCacheResponse kv_cache = 10;
+  OperatorNodeStatus node_status = 11;
+}
+
+message OperatorNodeStatus {
+  bytes endpoint_id = 1;
+  string sample_json = 2;
 }
 
 message OwnerControlError {
@@ -222,6 +229,7 @@ enum OwnerControlErrorCode {
   OWNER_CONTROL_ERROR_CODE_LEGACY_JSON_UNSUPPORTED = 8;
   OWNER_CONTROL_ERROR_CODE_INVALID_HANDSHAKE = 9;
   OWNER_CONTROL_ERROR_CODE_TARGET_NODE_MISMATCH = 10;
+  OWNER_CONTROL_ERROR_CODE_CACHE_INACTIVE = 11;
 }
 
 message OwnerControlGetConfigRequest {

@@ -14,9 +14,10 @@ impl std::fmt::Display for TargetNodeMismatch {
 
 impl std::error::Error for TargetNodeMismatch {}
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(in crate::control) enum Request {
     GetConfig,
+    NodeStatus,
     Watch {
         include_snapshot: bool,
     },
@@ -54,6 +55,7 @@ impl Request {
             ..Default::default()
         };
         match self {
+            Self::NodeStatus => request.node_status = with_ids!(OwnerControlGetConfigRequest),
             Self::GetConfig => request.get_config = with_ids!(OwnerControlGetConfigRequest),
             Self::Watch { include_snapshot } => {
                 request.watch_config =
@@ -115,6 +117,10 @@ impl Request {
                 );
                 ensure!($v.target_node_id == target.as_bytes(), TargetNodeMismatch);
             };
+        }
+        if let Some(status) = request.node_status {
+            check_ids!(status);
+            return Ok(Self::NodeStatus);
         }
         if let Some(get) = request.get_config {
             check_ids!(get);

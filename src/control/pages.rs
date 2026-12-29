@@ -6,7 +6,7 @@
 //! operator has to paste in. Remote owners never come through here: they
 //! authenticate at the Operator listener.
 //!
-//! Both routes are declared as `LOCAL` HTTP bindings in the plugin manifest and
+//! The configuration routes are declared as `LOCAL` HTTP bindings in the plugin manifest and
 //! answer with the host's own JSON, so a page sees exactly what the retired
 //! `/api/runtime/config` route returned.
 
@@ -63,4 +63,47 @@ fn describe(status: u16, body: &Value) -> String {
         .and_then(Value::as_str)
         .unwrap_or("no detail");
     format!("HTTP {status}: {detail}")
+}
+
+/// Serialize the draft without invoking the host or modifying a file.
+pub(crate) fn preview(mut draft: Value) -> Result<Value, PluginError> {
+    fn omit_unset(value: &mut Value) {
+        match value {
+            Value::Object(map) => map.retain(|_, field| {
+                omit_unset(field);
+                !field.is_null()
+            }),
+            Value::Array(entries) => entries.iter_mut().for_each(omit_unset),
+            _ => {}
+        }
+    }
+    omit_unset(&mut draft);
+    let toml = toml::to_string_pretty(&draft)
+        .map_err(|error| PluginError::invalid_params(format!("invalid TOML draft: {error}")))?;
+    Ok(json!({ "toml": toml }))
+}
+
+pub(crate) fn model<'a, 'ctx>(
+    args: Value,
+    context: &'a mut PluginContext<'ctx>,
+) -> JsonOperationFuture<'a, Value> {
+    Box::pin(async move {
+        let intent = serde_json::from_value(args).map_err(|error| {
+            PluginError::invalid_params(format!("invalid model action: {error}"))
+        })?;
+        let reply = mesh::call(context, Request::ModelIntent { intent }).await?;
+        Ok(json!({ "status": reply.status, "body": reply.body }))
+    })
+}
+
+#[test]
+fn preview_omits_unset_fields_and_keeps_deployments() {
+    let draft =
+        json!({"models":[{"model":"local.gguf","provider":null}],"logging":{"enabled":false}});
+    let output = preview(draft).unwrap();
+    let parsed: Value = toml::from_str(output["toml"].as_str().unwrap()).unwrap();
+    assert_eq!(
+        parsed,
+        json!({"models":[{"model":"local.gguf"}],"logging":{"enabled":false}})
+    );
 }

@@ -64,6 +64,12 @@ fn operator_plugin(host: HostControl) -> SimplePlugin {
             http::put("/config")
                 .description("Apply a configuration at the revision the caller read")
                 .handle(|args, context| control::pages::apply_config(args, context)),
+            http::post("/preview")
+                .description("Preview the draft configuration as TOML")
+                .handle(|args, _| Box::pin(async move { control::pages::preview(args) })),
+            http::post("/model")
+                .description("Submit a local model lifecycle operation")
+                .handle(|args, context| control::pages::model(args, context)),
         ],
         on_initialized: {
             let host = host.clone();
@@ -149,7 +155,9 @@ mod tests {
             routes,
             [
                 ("HTTP_METHOD_GET", "/config"),
-                ("HTTP_METHOD_PUT", "/config")
+                ("HTTP_METHOD_PUT", "/config"),
+                ("HTTP_METHOD_POST", "/preview"),
+                ("HTTP_METHOD_POST", "/model")
             ]
         );
     }

@@ -30,6 +30,7 @@ fn lifecycle_envelope(
             ensure_model: None,
             drain_model: None,
             kv_cache: None,
+            node_status: None,
         }),
         error: None,
     }
@@ -272,10 +273,10 @@ fn one_requester_cannot_evict_another_requesters_replay() {
 #[test]
 fn completed_lifecycle_responses_are_bounded() {
     let cache = OwnerLifecycleResponseCache::default();
-    let requester = endpoint_id(0x33);
+    let requester = |id: u64| endpoint_id((id % 8) as u8);
 
     for request_id in 0..=MAX_CACHED_LIFECYCLE_RESPONSES as u64 {
-        let leader = match cache.reserve(requester, request_id) {
+        let leader = match cache.reserve(requester(request_id), request_id) {
             OwnerLifecycleResponseReservation::Leader(leader) => leader,
             OwnerLifecycleResponseReservation::Follower(_)
             | OwnerLifecycleResponseReservation::Ready(_) => {
@@ -285,12 +286,15 @@ fn completed_lifecycle_responses_are_bounded() {
         leader.publish(lifecycle_envelope(request_id, "bounded"));
     }
 
-    let evicted = cache.reserve(requester, 0);
+    let evicted = cache.reserve(requester(0), 0);
     assert!(
         matches!(evicted, OwnerLifecycleResponseReservation::Leader(_)),
         "oldest completed response should be evicted after cache reaches its bound"
     );
-    let newest = cache.reserve(requester, MAX_CACHED_LIFECYCLE_RESPONSES as u64);
+    let newest = cache.reserve(
+        requester(MAX_CACHED_LIFECYCLE_RESPONSES as u64),
+        MAX_CACHED_LIFECYCLE_RESPONSES as u64,
+    );
     assert!(
         matches!(newest, OwnerLifecycleResponseReservation::Ready(_)),
         "newest completed response should remain cached"

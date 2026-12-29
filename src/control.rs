@@ -1,5 +1,6 @@
 //! Operator's versioned remote management protocol.
 
+mod fleet;
 mod host;
 mod lifecycle_cache;
 mod listener;
@@ -25,6 +26,9 @@ use wire::{Reply, Request};
 
 const ALPN: &[u8] = b"mesh-operator/1";
 const CONNECTION_TIMEOUT: Duration = Duration::from_secs(5);
+// The SDK allows 30 seconds to attach and 60 for the host RPC. Leave
+// room to encode the answer, then another five seconds for delivery.
+const APPLY_TIMEOUT: Duration = Duration::from_secs(95);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(45);
 const REQUEST_READ_TIMEOUT: Duration = Duration::from_secs(5);
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(2);
@@ -49,6 +53,16 @@ pub(crate) struct ListenerArgs {
 
 #[derive(Debug, Subcommand)]
 pub(crate) enum Command {
+    /// Enroll, list and manage named nodes.
+    Fleet(fleet::Fleet),
+    /// Read local capacity and models on one authenticated node.
+    Status {
+        #[command(flatten)]
+        target: Target,
+        /// Refresh every two seconds until interrupted.
+        #[arg(long)]
+        watch: bool,
+    },
     /// Generate a new key for an Operator listener or client.
     Keygen { path: PathBuf },
     /// Print an endpoint token for the address clients should dial.
@@ -97,7 +111,7 @@ pub(crate) enum Command {
     },
 }
 
-#[derive(Debug, Subcommand, serde::Deserialize, serde::Serialize)]
+#[derive(Debug, Clone, Subcommand, serde::Deserialize, serde::Serialize)]
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum ModelAction {
     Load {
@@ -136,7 +150,7 @@ pub(crate) enum ModelAction {
     },
 }
 
-#[derive(Debug, Subcommand, serde::Deserialize, serde::Serialize)]
+#[derive(Debug, Clone, Subcommand, serde::Deserialize, serde::Serialize)]
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum CacheAction {
     Status,
@@ -168,6 +182,15 @@ pub(crate) struct Target {
 impl Command {
     pub(crate) async fn run(self) -> Result<()> {
         let reply = match self {
+            Self::Fleet(fleet) => return fleet.run().await,
+            Self::Status { target, watch } => loop {
+                let reply = target.clone().call(Request::NodeStatus).await?;
+                if !watch || reply.status != 200 {
+                    break reply;
+                }
+                println!("{}", serde_json::to_string(&reply.body)?);
+                tokio::time::sleep(Duration::from_secs(2)).await;
+            },
             Self::Keygen { path } => {
                 ensure!(!path.try_exists()?, "identity file already exists");
                 save_node_key_bytes_to_path(&path, &new_key()?.to_bytes())?;
@@ -374,7 +397,13 @@ async fn call_remote(
     let (_connection, mut send, mut recv) =
         open_authenticated_stream(endpoint, address, owner, trust).await?;
     let id = request_id()?;
-    tokio::time::timeout(REQUEST_TIMEOUT, async {
+    let applying = matches!(request, Request::ApplyConfig { .. });
+    let deadline = if applying {
+        APPLY_TIMEOUT + Duration::from_secs(5)
+    } else {
+        REQUEST_TIMEOUT
+    };
+    tokio::time::timeout(deadline, async {
         let frame = request.encode(id, endpoint.id(), remote)?;
         wire::write(&mut send, &frame, wire::MAX_MESSAGE).await?;
         send.finish()?;
@@ -386,7 +415,18 @@ async fn call_remote(
         )
     })
     .await
-    .context("Operator request timed out")?
+    .context(if applying {
+        "Operator apply timed out. Outcome unknown. Read the current revision before retrying."
+    } else {
+        "Operator request timed out"
+    })?
+    .with_context(|| {
+        if applying {
+            "Apply outcome unknown. Read the current revision before retrying."
+        } else {
+            "Operator request failed"
+        }
+    })
 }
 
 fn request_id() -> Result<u64> {

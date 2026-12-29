@@ -118,3 +118,27 @@ fn decodes_lifecycle_and_cache_replies_only_for_the_matching_request() -> Result
     );
     Ok(())
 }
+
+#[test]
+fn inactive_cache_is_not_a_revision_conflict() -> Result<()> {
+    let (_, endpoint) = endpoints();
+    let request = Request::KvCache {
+        action: CacheAction::Status,
+    };
+    let frame = Responder::for_request(&request)?.encode(
+        17,
+        endpoint,
+        Reply {
+            status: 409,
+            body: json!({"error":"cache inactive"}),
+        },
+    )?;
+    assert_eq!(
+        frame.error.as_ref().unwrap().code,
+        proto::OwnerControlErrorCode::CacheInactive as i32
+    );
+    let reply = decode_reply(frame, 17, endpoint, &request)?;
+    assert_eq!(reply.status, 409);
+    assert_eq!(reply.body["error"], "cache inactive");
+    Ok(())
+}

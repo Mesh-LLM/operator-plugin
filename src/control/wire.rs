@@ -24,7 +24,7 @@ pub(super) use response::{
     Reply, Responder, decode_reply, decode_watch, encode_error, encode_watch,
 };
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct ApplyInput {
     pub(super) config: Value,
@@ -56,7 +56,7 @@ impl ApplyRequestBody {
     }
 }
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct PluginApproval {
     pub(super) plugin: String,
@@ -64,7 +64,7 @@ pub(super) struct PluginApproval {
     pub(super) invocation: Option<PluginArguments>,
 }
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct PluginArguments {
     pub(super) args: Vec<String>,

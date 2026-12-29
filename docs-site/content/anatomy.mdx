@@ -17,9 +17,9 @@ The generated manifest lists the dashboard and configuration pages. Mesh uses th
 
 The plugin registers its pages with the SDK's `plugin!` macro. A separate, opt-in listener runs alongside the plugin runtime. Operator owns the original owner-control Protobuf messages, including the handshake, command envelope, request and response types, and field numbers. Its client and listener use these messages in four-byte, big-endian length-prefixed frames.
 
-QUIC pins the target endpoint key. Each side presents an owner attestation bound to its QUIC endpoint. The listener checks the requester's claimed ID and explicit target before calling the node-local API. Mesh validates and persists its configuration and controls its models and caches. Operator reads its local host credential only when calling that API.
+QUIC pins the target endpoint key. Each side presents an owner attestation bound to its QUIC endpoint. The listener checks the requester's claimed ID and explicit target before sending one `runtime_control.v1` request through the plugin context attached at initialization. Mesh validates and persists its configuration and controls its models and caches. Local console pages use Operator’s local HTTP bindings and the same plugin context.
 
-If a request fails during authentication, verify the endpoint token, owner identity, and revocation store. If it fails after authentication, check the local Mesh port and token path.
+If a request fails during authentication, verify the endpoint token, owner identity, and revocation store. If it fails after authentication, check the Mesh version, capability grant, plugin initialization and host logs for a failed runtime request.
 
 | Path | Responsibility |
 | --- | --- |
@@ -30,3 +30,11 @@ If a request fails during authentication, verify the endpoint token, owner ident
 | `bundle/` | Dashboard and configuration pages |
 
 [Owner-control schema](https://github.com/Mesh-LLM/operator-plugin/blob/main/proto/owner_control.proto)
+
+## Options and defaults
+
+See [Remote administration](/remote-administration) for listener and client examples.
+The listener defaults to disabled. Enabling it requires an explicit bind address,
+server identity and owner key. The trust store defaults to the Mesh identity store.
+Run `mesh-operator --help` and `mesh-operator <command> --help` on the installed
+version for supported flags and their defaults.

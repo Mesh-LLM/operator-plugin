@@ -34,6 +34,6 @@ On Windows, use `operator.exe` in the same directory structure and a ZIP archive
 
 Mesh launches the command declared in `plugin.toml`. Operator announces its web UI pages through the standard plugin runtime. The archive carries their scripts and generated manifest alongside the executable.
 
-If a page reports a missing asset, check the archive for `bundle/dashboard.js`, `bundle/configuration.js`, and `plugin-manifest.json`. If the configuration editor cannot load, check the running Mesh version and the local management credential.
+If a page reports a missing asset, check the archive for `bundle/dashboard.js`, `bundle/configuration.js`, and `plugin-manifest.json`. If the configuration editor cannot load, check the running Mesh version and that Mesh granted the initialized plugin the `runtime_control.v1` capability.
 
 The GitHub repository is `operator-plugin`. Use `operator` as the plugin ID and install name. The source binary and CLI are named `mesh-operator`. [Plugin manifest](https://github.com/Mesh-LLM/operator-plugin/blob/main/plugin.toml)

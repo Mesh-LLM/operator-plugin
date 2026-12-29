@@ -62,3 +62,31 @@ If the connection times out, check that the target is running the listener and t
 | `kv-cache` | Reports cache status. Prune and clear require `--yes`. |
 
 Run `mesh-operator <command> --help` for exact arguments. [Wire schema](https://github.com/Mesh-LLM/operator-plugin/blob/main/proto/owner_control.proto)
+
+## Upgrade and manage a fleet
+
+Use Mesh [8e5717e666f0efa3f8dea8f4ee57b21a2dff5cbb](https://github.com/Mesh-LLM/mesh-llm/commit/8e5717e666f0efa3f8dea8f4ee57b21a2dff5cbb)
+or a compatible build with node status and inventory snapshots. Mesh 0.80.0
+lacks this interface. Back up the config and stop the old node. Remove
+`[owner_control]`, install Operator, configure the listener as above and restart.
+Use a new endpoint token for each server. To roll back, stop Mesh and restore
+the previous binary and configuration together.
+
+Run these commands with the client key and the owner key for the target nodes.
+The executable in a release archive is named `operator` (`operator.exe` on Windows).
+Use that path in place of `mesh-operator` when running directly from an archive.
+
+```sh
+mesh-operator fleet --file nodes.toml enroll east --endpoint "$EAST" --identity ./operator-client.key --owner-key ./owner-key.json
+mesh-operator fleet --file nodes.toml enroll west --endpoint "$WEST" --identity ./operator-client.key --owner-key ./owner-key.json
+mesh-operator fleet --file nodes.toml list
+mesh-operator fleet --file nodes.toml status --all --identity ./operator-client.key --owner-key ./owner-key.json
+mesh-operator fleet --file nodes.toml scan-inventory --target east --target west --identity ./operator-client.key --owner-key ./owner-key.json
+```
+
+Enrollment verifies access before storing the endpoint in the local TOML file.
+Protect the file and edit it to remove a node. Use `status --watch` for a fresh
+authenticated sample every two seconds. Fleet commands report each result
+separately. A failed batch can leave successful changes on other nodes.
+Check those results before retrying. If an apply times out, read the current
+configuration and revision to determine whether Mesh persisted it.
