@@ -20,8 +20,12 @@ Open **Node configuration** in your trusted local Mesh console and choose
 the generated token file. The keystore contains private key material and must
 stay private. The read-only dashboard needs no token.
 
-Mesh verifies the token on every configuration, TOML preview and model
-request. **Lock configuration** discards the draft and clears the editor.
+Mesh checks the token when Operator reads or saves the configuration,
+generates a TOML preview, or requests a model action. **Review TOML** also
+sends the draft to Mesh’s local `/api/runtime/config/validate` endpoint
+without the selected token.
+
+**Lock configuration** discards the draft and clears the editor.
 Leaving the page or reloading it locks the editor too. If Mesh rejects the
 credential, select the correct node’s token to unlock again. Use the
 [remote CLI](/remote-administration/) from a different machine.
