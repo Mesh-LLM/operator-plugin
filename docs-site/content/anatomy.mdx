@@ -17,7 +17,9 @@ The generated manifest lists the dashboard and configuration pages. Mesh uses th
 
 The plugin registers its pages with the SDK's `plugin!` macro. A separate, opt-in listener runs alongside the plugin runtime. Operator owns the original owner-control Protobuf messages, including the handshake, command envelope, request and response types, and field numbers. Its client and listener use these messages in four-byte, big-endian length-prefixed frames.
 
-QUIC pins the target endpoint key. Each side presents an owner attestation bound to its QUIC endpoint. The listener checks the requester's claimed ID and explicit target before sending one `runtime_control.v1` request through the plugin context attached at initialization. Mesh validates and persists its configuration and controls its models and caches. Local console pages use Operator’s local HTTP bindings and the same plugin context.
+QUIC pins the target endpoint key. Each side presents an owner attestation bound to its QUIC endpoint. The listener checks the requester's claimed ID and explicit target before dispatch. A single uncached operation normally makes one `runtime_control.v1` call through the initialized plugin context. A configuration watch (`get-config --follow`) reads the host every two seconds and reports revision changes. A repeated model intent with the same requester and request ID can reuse a pending or cached result without another host call.
+
+Mesh validates and persists its configuration and controls its models and caches. Local console pages use Operator’s local HTTP bindings and the same plugin context.
 
 If a request fails during authentication, verify the endpoint token, owner identity, and revocation store. If it fails after authentication, check the Mesh version, capability grant, plugin initialization and host logs for a failed runtime request.
 

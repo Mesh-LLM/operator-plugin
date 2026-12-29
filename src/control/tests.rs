@@ -238,3 +238,71 @@ async fn disconnect_cancels_initial_watch_snapshot() -> Result<()> {
     listener.await??;
     Ok(())
 }
+
+#[tokio::test]
+async fn follow_renews_skips_duplicates_and_honors_revocation() -> Result<()> {
+    use mesh_llm_identity::{save_keystore, save_trust_store};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    #[derive(Clone, Default)]
+    struct Revisions(Arc<AtomicUsize>);
+    impl HostRuntime for Revisions {
+        fn request(&self, _: proto::RuntimeControlRequest) -> HostFuture<'_> {
+            let n = self.0.fetch_add(1, Ordering::SeqCst);
+            Box::pin(async move {
+                let revision = if n < 2 { 3 } else { 4 };
+                Ok(proto::RuntimeControlResponse {
+                    status:200,
+                    body_json:json!({"revision":revision,"config_hash":"00".repeat(32),"config":{"version":1}}).to_string(),
+                })
+            })
+        }
+    }
+
+    let server = bind_endpoint(new_key()?, ([127, 0, 0, 1], 0).into(), true).await?;
+    let owner = OwnerKeypair::generate();
+    let dir = tempfile::tempdir()?;
+    let trust_path = dir.path().join("trust.json");
+    let target = Target {
+        endpoint: format!("{}@{}", server.id(), server.bound_sockets()[0]),
+        owner_key: dir.path().join("owner.json"),
+        identity: dir.path().join("client.key"),
+        trust_store: Some(trust_path.clone()),
+    };
+    save_keystore(&target.owner_key, &owner, None, false)?;
+    save_node_key_bytes_to_path(&target.identity, &new_key()?.to_bytes())?;
+    let mut trust = TrustStore::default();
+    save_trust_store(&trust_path, &trust)?;
+    let host = Revisions::default();
+    let listener = tokio::spawn(listener::serve(
+        server.clone(),
+        owner,
+        listener::Trust::Fixed(trust.clone()),
+        mesh::LocalMesh::new(host.clone()),
+    ));
+    let mut seen = vec![];
+    // Renew after each initial snapshot, before the listener's next poll.
+    let result = tokio::time::timeout(
+        Duration::from_secs(12),
+        follow_with_renewal(target, Duration::ZERO, |snapshot| {
+            seen.push(snapshot["revision"].as_u64().unwrap());
+            if seen.last() == Some(&4) {
+                trust.revoke_node_id(hex::encode(server.id().as_bytes()), None);
+                save_trust_store(&trust_path, &trust)?;
+            }
+            Ok(())
+        }),
+    )
+    .await;
+    server.close().await;
+    listener.await??;
+    assert!(
+        result?
+            .unwrap_err()
+            .to_string()
+            .contains("does not belong to the same owner")
+    );
+    assert_eq!(seen, [3, 4]);
+    assert_eq!(host.0.load(Ordering::SeqCst), 3);
+    Ok(())
+}

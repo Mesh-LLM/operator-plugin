@@ -1,6 +1,6 @@
 //! Operator's view of the local node.
 //!
-//! One wire request becomes one `runtime_control.v1` call, and the host's
+//! Each operation forwarded to Mesh becomes one `runtime_control.v1` call, and the host's
 //! answer becomes the reply the operator protocol carries. The translation
 //! lives here once so the owner listener and the plugin's own pages cannot
 //! drift apart: both call [`call`] and see the host's HTTP-equivalent status

@@ -23,7 +23,15 @@ function mountDashboard({ element, host }) {
   const content = document.createElement('div')
   const request = new AbortController()
 
-  async function load() {
+  function canAutoRefresh() {
+    return (
+      !document.hidden &&
+      !content.contains(document.activeElement) &&
+      !content.querySelector('details[open]')
+    )
+  }
+
+  async function load(automatic = false) {
     refresh.disabled = true
     if (!content.hasChildNodes()) statusMessage.textContent = 'Loading mesh status…'
     try {
@@ -31,7 +39,7 @@ function mountDashboard({ element, host }) {
         fetchJson('/api/status', request.signal),
         fetchJson('/api/models', request.signal),
       ])
-      if (request.signal.aborted) return
+      if (request.signal.aborted || (automatic && !canAutoRefresh())) return
       renderOverview(content, status, models.mesh_models, tokens)
       statusMessage.textContent = ''
     } catch (error) {
@@ -44,22 +52,17 @@ function mountDashboard({ element, host }) {
   }
 
   element.replaceChildren(header, statusMessage, content)
-  refresh.addEventListener('click', load)
+  const refreshNow = () => void load()
+  refresh.addEventListener('click', refreshNow)
   const timer = setInterval(() => {
-    if (
-      !document.hidden &&
-      !refresh.disabled &&
-      !content.contains(document.activeElement) &&
-      !content.querySelector('details[open]')
-    )
-      void load()
+    if (!refresh.disabled && canAutoRefresh()) void load(true)
   }, 10000)
   void load()
   return {
     unmount() {
       clearInterval(timer)
       request.abort()
-      refresh.removeEventListener('click', load)
+      refresh.removeEventListener('click', refreshNow)
       element.replaceChildren()
     },
   }

@@ -253,10 +253,42 @@ impl Command {
 }
 
 async fn follow_config(target: Target) -> Result<()> {
-    let (endpoint, address, owner, trust) = target.open().await?;
-    let result = watch_remote(&endpoint, address, &owner, &trust).await;
-    endpoint.close().await;
-    result
+    // Leave a minute for clock skew and connection setup.
+    let renew_after = Duration::from_millis(CERTIFICATE_LIFETIME_MS) - Duration::from_secs(60);
+    follow_with_renewal(target, renew_after, |snapshot| {
+        println!("{}", serde_json::to_string(snapshot)?);
+        Ok(())
+    })
+    .await
+}
+
+async fn follow_with_renewal(
+    target: Target,
+    renew_after: Duration,
+    mut emit: impl FnMut(&serde_json::Value) -> Result<()>,
+) -> Result<()> {
+    // Each new watch includes a snapshot so changes during renewal are visible.
+    // An update and a snapshot can have different hostname metadata.
+    let mut last = None;
+    let mut changed = |snapshot: serde_json::Value| -> Result<()> {
+        let key = (
+            snapshot["revision"].clone(),
+            snapshot["config_hash"].clone(),
+        );
+        if last.as_ref() != Some(&key) {
+            emit(&snapshot)?;
+            last = Some(key);
+        }
+        Ok(())
+    };
+    loop {
+        // Reload keys and the trust store. Only scheduled renewals reconnect.
+        let (endpoint, address, owner, trust) = target.clone().open().await?;
+        let renew_at = tokio::time::Instant::now() + renew_after;
+        let result = watch_remote(&endpoint, address, &owner, &trust, renew_at, &mut changed).await;
+        endpoint.close().await;
+        result?;
+    }
 }
 
 async fn watch_remote(
@@ -264,6 +296,8 @@ async fn watch_remote(
     address: EndpointAddr,
     owner: &OwnerKeypair,
     trust: &TrustStore,
+    renew_at: tokio::time::Instant,
+    emit: &mut impl FnMut(serde_json::Value) -> Result<()>,
 ) -> Result<()> {
     let (_connection, mut send, mut recv) =
         open_authenticated_stream(endpoint, address.clone(), owner, trust).await?;
@@ -282,14 +316,19 @@ async fn watch_remote(
         .await
         .context("owner-control watch acceptance timed out")??;
     if let Some(snapshot) = wire::decode_watch(first, id, address.id)? {
-        println!("{}", serde_json::to_string(&snapshot)?);
+        emit(snapshot)?;
     }
-    loop {
-        let frame = wire::read(&mut recv, wire::MAX_MESSAGE).await?;
-        if let Some(snapshot) = wire::decode_watch(frame, id, address.id)? {
-            println!("{}", serde_json::to_string(&snapshot)?);
+    while tokio::time::Instant::now() < renew_at {
+        let Ok(frame) =
+            tokio::time::timeout_at(renew_at, wire::read(&mut recv, wire::MAX_MESSAGE)).await
+        else {
+            break;
+        };
+        if let Some(snapshot) = wire::decode_watch(frame?, id, address.id)? {
+            emit(snapshot)?;
         }
     }
+    Ok(())
 }
 
 pub(crate) async fn with_listener(
